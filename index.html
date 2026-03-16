@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tape Diagram Generator</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: #faf7f4;
+    color: #4a3728;
+    min-height: 100vh;
+    user-select: none;
+  }
+
+  header {
+    background: #b5642a;
+    color: white;
+    text-align: center;
+    padding: 20px;
+  }
+  header h1 { font-size: 26px; font-weight: 700; }
+  header p { font-size: 14px; opacity: 0.85; margin-top: 4px; }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: flex-end;
+    gap: 18px;
+    padding: 22px 20px;
+    background: #fff;
+    border-bottom: 2px solid #e8ddd4;
+  }
+
+  .control-group {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+  }
+  .control-group label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #7a5c3e;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .control-group input[type="number"] {
+    padding: 9px 12px;
+    border: 2px solid #e0d0c0;
+    border-radius: 10px;
+    font-size: 16px;
+    font-weight: 600;
+    text-align: center;
+    width: 90px;
+    color: #4a3728;
+    background: #faf7f4;
+    transition: border-color 0.2s;
+  }
+  .control-group input:focus {
+    outline: none;
+    border-color: #b5642a;
+  }
+
+  .btn {
+    padding: 10px 22px;
+    background: #b5642a;
+    color: white;
+    border: none;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.2s, transform 0.1s;
+  }
+  .btn:hover { background: #9a5423; }
+  .btn:active { transform: scale(0.97); }
+  .btn-outline {
+    background: #fff;
+    color: #b5642a;
+    border: 2px solid #b5642a;
+  }
+  .btn-outline:hover { background: #fff3eb; }
+
+  .hint {
+    text-align: center;
+    padding: 10px 20px 0;
+    font-size: 13px;
+    color: #a8896c;
+  }
+
+  /* ---- Diagram ---- */
+  .diagram-area {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 40px 30px 60px;
+  }
+
+  .tape-bar-wrapper {
+    position: relative;
+    width: 100%;
+    max-width: 700px;
+  }
+
+  .tape-bar {
+    display: flex;
+    width: 100%;
+    height: 80px;
+    border: 3px solid #333;
+    border-radius: 2px;
+    overflow: visible;
+    position: relative;
+    background: white;
+  }
+
+  .segment {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    cursor: pointer;
+    transition: background 0.15s;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .segment:hover {
+    background: #fef9f0;
+  }
+  .segment + .segment {
+    border-left: 2.5px solid #333;
+  }
+
+  .segment-label {
+    font-size: 26px;
+    font-weight: 700;
+    color: #333;
+    pointer-events: none;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 90%;
+  }
+
+  .segment-input {
+    width: 80%;
+    max-width: 100px;
+    font-size: 24px;
+    font-weight: 700;
+    text-align: center;
+    border: 2px solid #b5642a;
+    border-radius: 6px;
+    padding: 4px 6px;
+    color: #333;
+    background: #fffaf5;
+    outline: none;
+    font-family: inherit;
+  }
+
+  /* Drag handles between segments */
+  .drag-handle {
+    position: absolute;
+    top: 0;
+    width: 16px;
+    height: 100%;
+    cursor: col-resize;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    /* Centered on the border between segments */
+    transform: translateX(-50%);
+  }
+  .drag-handle::after {
+    content: '';
+    width: 4px;
+    height: 28px;
+    border-radius: 2px;
+    background: rgba(181, 100, 42, 0);
+    transition: background 0.2s;
+  }
+  .drag-handle:hover::after {
+    background: rgba(181, 100, 42, 0.5);
+  }
+  .drag-handle.dragging::after {
+    background: rgba(181, 100, 42, 0.8);
+  }
+
+  /* ---- Bracket ---- */
+  .bracket-container {
+    width: 100%;
+    max-width: 700px;
+    position: relative;
+    margin-top: 0;
+  }
+
+  .bracket-svg {
+    display: block;
+    width: 100%;
+    overflow: visible;
+  }
+
+  .total-label {
+    text-align: center;
+    margin-top: 4px;
+    cursor: pointer;
+    transition: background 0.15s;
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 6px;
+  }
+  .total-label:hover {
+    background: #fef9f0;
+  }
+  .total-label-text {
+    font-size: 32px;
+    font-weight: 700;
+    color: #333;
+  }
+  .total-label-input {
+    font-size: 28px;
+    font-weight: 700;
+    text-align: center;
+    border: 2px solid #b5642a;
+    border-radius: 6px;
+    padding: 4px 10px;
+    width: 120px;
+    color: #333;
+    background: #fffaf5;
+    outline: none;
+    font-family: inherit;
+  }
+
+  .total-wrapper {
+    display: flex;
+    justify-content: center;
+    margin-top: 2px;
+  }
+
+  @media (max-width: 600px) {
+    .controls { gap: 12px; padding: 16px 10px; }
+    .diagram-area { padding: 24px 12px 40px; }
+    .tape-bar { height: 65px; }
+    .segment-label { font-size: 20px; }
+    .total-label-text { font-size: 26px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Tape Diagram Generator</h1>
+  <p>Create bar model diagrams with unknowns</p>
+</header>
+
+<div class="controls">
+  <div class="control-group">
+    <label>Number of Groups</label>
+    <input type="number" id="groupsInput" min="1" max="10" value="4">
+  </div>
+  <button class="btn" id="resetBtn">Reset Equal</button>
+  <button class="btn btn-outline" id="addBtn">+ Add</button>
+  <button class="btn btn-outline" id="removeBtn">− Remove</button>
+</div>
+
+<div class="hint">Click any segment or the total to edit its label. Drag the borders between segments to resize.</div>
+
+<div class="diagram-area" id="diagramArea">
+  <div class="tape-bar-wrapper">
+    <div class="tape-bar" id="tapeBar"></div>
+    <div id="handleLayer" style="position:absolute;top:0;left:0;width:100%;height:80px;pointer-events:none;"></div>
+  </div>
+  <div class="bracket-container" id="bracketContainer">
+    <svg class="bracket-svg" id="bracketSvg" viewBox="0 0 700 60" preserveAspectRatio="none"></svg>
+  </div>
+  <div class="total-wrapper">
+    <div class="total-label" id="totalLabel">
+      <span class="total-label-text" id="totalText">?</span>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ---- State ----
+  let segments = [];
+  let totalLabelValue = '?';
+  let editingSegment = -1;
+  let editingTotal = false;
+
+  // DOM refs
+  const groupsInput = document.getElementById('groupsInput');
+  const tapeBar = document.getElementById('tapeBar');
+  const handleLayer = document.getElementById('handleLayer');
+  const bracketSvg = document.getElementById('bracketSvg');
+  const totalLabel = document.getElementById('totalLabel');
+  const totalText = document.getElementById('totalText');
+
+  // ---- Initialize ----
+  function initSegments(count) {
+    count = Math.min(10, Math.max(1, count));
+    segments = [];
+    const w = 1 / count;
+    for (let i = 0; i < count; i++) {
+      segments.push({ width: w, label: '' });
+    }
+    groupsInput.value = count;
+    render();
+  }
+
+  // ---- Render ----
+  function render() {
+    renderBar();
+    renderHandles();
+    renderBracket();
+    renderTotal();
+  }
+
+  function renderBar() {
+    tapeBar.innerHTML = '';
+    segments.forEach((seg, i) => {
+      const div = document.createElement('div');
+      div.className = 'segment';
+      div.style.flex = `0 0 ${(seg.width * 100).toFixed(4)}%`;
+
+      if (editingSegment === i) {
+        const input = document.createElement('input');
+        input.className = 'segment-input';
+        input.type = 'text';
+        input.value = seg.label;
+        input.maxLength = 10;
+        input.addEventListener('blur', () => finishEditSegment(i, input.value));
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') input.blur();
+          if (e.key === 'Escape') { editingSegment = -1; render(); }
+        });
+        div.appendChild(input);
+        // Focus after appended
+        requestAnimationFrame(() => { input.focus(); input.select(); });
+      } else {
+        const span = document.createElement('span');
+        span.className = 'segment-label';
+        span.textContent = seg.label || '';
+        div.appendChild(span);
+        div.addEventListener('click', (e) => {
+          // Don't start edit if we were dragging
+          if (wasDragging) return;
+          startEditSegment(i);
+        });
+      }
+
+      tapeBar.appendChild(div);
+    });
+  }
+
+  function renderHandles() {
+    handleLayer.innerHTML = '';
+    handleLayer.style.height = tapeBar.offsetHeight + 'px';
+    // Place a handle at each internal border
+    let cumulative = 0;
+    for (let i = 0; i < segments.length - 1; i++) {
+      cumulative += segments[i].width;
+      const handle = document.createElement('div');
+      handle.className = 'drag-handle';
+      handle.style.left = (cumulative * 100).toFixed(4) + '%';
+      handle.style.pointerEvents = 'auto';
+      handle.dataset.index = i;
+      handle.addEventListener('mousedown', (e) => startDrag(e, i));
+      handle.addEventListener('touchstart', (e) => startDrag(e, i), { passive: false });
+      handleLayer.appendChild(handle);
+    }
+  }
+
+  function renderBracket() {
+    const w = 700;
+    const h = 60;
+    const tipY = h - 8;
+    const topY = 4;
+    bracketSvg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    bracketSvg.innerHTML = `
+      <line x1="0" y1="${topY}" x2="${w / 2}" y2="${tipY}" stroke="#333" stroke-width="3" vector-effect="non-scaling-stroke"/>
+      <line x1="${w}" y1="${topY}" x2="${w / 2}" y2="${tipY}" stroke="#333" stroke-width="3" vector-effect="non-scaling-stroke"/>
+    `;
+  }
+
+  function renderTotal() {
+    if (editingTotal) {
+      totalLabel.innerHTML = '';
+      const input = document.createElement('input');
+      input.className = 'total-label-input';
+      input.type = 'text';
+      input.value = totalLabelValue;
+      input.maxLength = 10;
+      input.addEventListener('blur', () => finishEditTotal(input.value));
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') input.blur();
+        if (e.key === 'Escape') { editingTotal = false; render(); }
+      });
+      totalLabel.appendChild(input);
+      requestAnimationFrame(() => { input.focus(); input.select(); });
+    } else {
+      totalLabel.innerHTML = `<span class="total-label-text">${totalLabelValue || '?'}</span>`;
+    }
+  }
+
+  // ---- Segment editing ----
+  function startEditSegment(index) {
+    editingSegment = index;
+    editingTotal = false;
+    render();
+  }
+
+  function finishEditSegment(index, value) {
+    segments[index].label = value.trim();
+    editingSegment = -1;
+    render();
+  }
+
+  // ---- Total editing ----
+  totalLabel.addEventListener('click', () => {
+    if (editingTotal) return;
+    editingTotal = true;
+    editingSegment = -1;
+    render();
+  });
+
+  function finishEditTotal(value) {
+    totalLabelValue = value.trim() || '?';
+    editingTotal = false;
+    render();
+  }
+
+  // ---- Dragging ----
+  let dragIndex = -1;
+  let dragStartX = 0;
+  let dragStartWidths = [];
+  let wasDragging = false;
+  const MIN_WIDTH_FRAC = 0.03; // ~3% minimum
+
+  function startDrag(e, index) {
+    e.preventDefault();
+    e.stopPropagation();
+    dragIndex = index;
+    wasDragging = false;
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    dragStartX = clientX;
+    dragStartWidths = segments.map(s => s.width);
+
+    const handle = handleLayer.children[index];
+    if (handle) handle.classList.add('dragging');
+
+    document.addEventListener('mousemove', onDrag);
+    document.addEventListener('mouseup', stopDrag);
+    document.addEventListener('touchmove', onDrag, { passive: false });
+    document.addEventListener('touchend', stopDrag);
+  }
+
+  function onDrag(e) {
+    if (dragIndex < 0) return;
+    e.preventDefault();
+    wasDragging = true;
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const barRect = tapeBar.getBoundingClientRect();
+    const barWidth = barRect.width;
+    const deltaFrac = (clientX - dragStartX) / barWidth;
+
+    const leftIdx = dragIndex;
+    const rightIdx = dragIndex + 1;
+    let newLeft = dragStartWidths[leftIdx] + deltaFrac;
+    let newRight = dragStartWidths[rightIdx] - deltaFrac;
+
+    // Enforce minimums
+    if (newLeft < MIN_WIDTH_FRAC) {
+      newRight = newRight - (MIN_WIDTH_FRAC - newLeft);
+      newLeft = MIN_WIDTH_FRAC;
+    }
+    if (newRight < MIN_WIDTH_FRAC) {
+      newLeft = newLeft - (MIN_WIDTH_FRAC - newRight);
+      newRight = MIN_WIDTH_FRAC;
+    }
+
+    // Safety clamp
+    newLeft = Math.max(MIN_WIDTH_FRAC, newLeft);
+    newRight = Math.max(MIN_WIDTH_FRAC, newRight);
+
+    segments[leftIdx].width = newLeft;
+    segments[rightIdx].width = newRight;
+
+    render();
+  }
+
+  function stopDrag() {
+    if (dragIndex >= 0) {
+      const handle = handleLayer.children[dragIndex];
+      if (handle) handle.classList.remove('dragging');
+    }
+    dragIndex = -1;
+    document.removeEventListener('mousemove', onDrag);
+    document.removeEventListener('mouseup', stopDrag);
+    document.removeEventListener('touchmove', onDrag);
+    document.removeEventListener('touchend', stopDrag);
+
+    // Reset wasDragging after a tick so click handler can check it
+    setTimeout(() => { wasDragging = false; }, 50);
+  }
+
+  // ---- Controls ----
+  document.getElementById('resetBtn').addEventListener('click', () => {
+    const count = Math.min(10, Math.max(1, parseInt(groupsInput.value) || 4));
+    totalLabelValue = '?';
+    editingSegment = -1;
+    editingTotal = false;
+    initSegments(count);
+  });
+
+  document.getElementById('addBtn').addEventListener('click', () => {
+    if (segments.length >= 10) return;
+    // Shrink all existing proportionally and add a new equal-sized one
+    const newCount = segments.length + 1;
+    const newWidth = 1 / newCount;
+    const scale = (newCount - 1) / newCount;
+    segments.forEach(s => s.width *= scale);
+    segments.push({ width: newWidth, label: '' });
+    groupsInput.value = segments.length;
+    render();
+  });
+
+  document.getElementById('removeBtn').addEventListener('click', () => {
+    if (segments.length <= 1) return;
+    const removed = segments.pop();
+    // Distribute removed width proportionally
+    const total = segments.reduce((s, seg) => s + seg.width, 0);
+    segments.forEach(s => s.width = s.width / total);
+    groupsInput.value = segments.length;
+    render();
+  });
+
+  groupsInput.addEventListener('change', () => {
+    const count = Math.min(10, Math.max(1, parseInt(groupsInput.value) || 4));
+    initSegments(count);
+  });
+
+  // Close editing if clicking outside
+  document.addEventListener('click', (e) => {
+    if (editingSegment >= 0 && !e.target.closest('.segment')) {
+      // Blur will handle saving
+    }
+    if (editingTotal && !e.target.closest('.total-label') && !e.target.closest('.total-label-input')) {
+      // Blur will handle saving
+    }
+  });
+
+  // ---- Init ----
+  initSegments(4);
+</script>
+
+</body>
+</html>
